@@ -123,6 +123,12 @@
             <artifactId>jsoup</artifactId>
             <version>1.19.1</version>
         </dependency>
+        <!-- Selenium 无头浏览器：用于抓取 JS 渲染的页面（SPA），等待页面加载完成后提取内容 -->
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-java</artifactId>
+            <version>4.27.0</version>
+        </dependency>
         <!-- iText PDF 库 -->
         <dependency>
             <groupId>com.itextpdf</groupId>
