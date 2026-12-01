@@ -4,6 +4,7 @@ package com.xia.agentprogram.agent;
 import com.xia.agentprogram.advisor.MyLoggerAdvisor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Component;
 
@@ -11,7 +12,12 @@ import org.springframework.stereotype.Component;
 public class CodeManus extends ToolCallAgent{
 
     public CodeManus(ToolCallback[] availableTools, ChatModel ollamaChatModel, ChatModel dashScopeChatModel) {
-        super(availableTools);
+        // super() 必须是构造器第一条语句，chatOptions 只能在这里内联构建
+        // 注意：chatOptions 要与下方启用的 ChatClient 保持一致
+        // 当前使用 Ollama
+        super(availableTools, OllamaChatOptions.builder().internalToolExecutionEnabled(false).build());
+        // 切换为 DashScope 时改为：
+        // super(availableTools, DashScopeChatOptions.builder().internalToolExecutionEnabled(false).build());
 
         this.setName("CodeManus");
         String SYSTEM_PROMPT = """  
@@ -28,8 +34,13 @@ public class CodeManus extends ToolCallAgent{
                 """;
         this.setNextStepPrompt(NEXT_STEP_PROMPT);
         this.setMaxSteps(20);
+        // 设置Ollama的ChatClient
         this.setChatClient(ChatClient.builder(ollamaChatModel)
                 .defaultAdvisors(new MyLoggerAdvisor())
                 .build());
+        // 设置DashScope的ChatClient
+//        this.setChatClient(ChatClient.builder(dashScopeChatModel)
+//                .defaultAdvisors(new MyLoggerAdvisor())
+//                .build());
     }
 }

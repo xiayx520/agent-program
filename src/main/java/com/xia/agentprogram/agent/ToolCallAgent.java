@@ -15,7 +15,6 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
-import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 
 import java.util.List;
@@ -45,11 +44,10 @@ public class ToolCallAgent extends ReActAgent{
     // 连续无工具调用达到该轮数后自动结束交互（兜底机制，防止模型忘记调用 terminate 导致空跑 maxSteps）
     private int noToolCallFinishThreshold = 1;
 
-    public ToolCallAgent(ToolCallback[] availableTools) {
+    public ToolCallAgent(ToolCallback[] availableTools, ChatOptions chatOptions) {
         this.availableTools = availableTools;
         this.toolCallingManager = ToolCallingManager.builder().build();
-        this.chatOptions = OllamaChatOptions.builder().internalToolExecutionEnabled(false).build();
-//        this.chatOptions = DashScopeChatOptions.builder().internalToolExecutionEnabled(false).build();
+        this.chatOptions = chatOptions;
     }
 
 
