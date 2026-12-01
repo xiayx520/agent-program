@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.internal.StringUtil;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -13,6 +14,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -40,6 +43,19 @@ public abstract class BaseAgent {
     // 模型客户端
     private ChatClient chatClient;
 
+    // 是否开启循环检测
+    private boolean stuckDetection = true;
+
+    // 陷入循环的处理次数
+    private int stuckCount = 0;
+
+    // 判定陷入循环的连续重复消息数阈值
+    private int duplicateThreshold = 2;
+
+    // 检测到循环时注入到下一步提示中的提示语
+    private static final String STUCK_PROMPT_SUFFIX =
+            "Observed duplicate responses. Consider new strategies and avoid repeating ineffective paths already attempted.";
+
 
     /**
      * 运行智能体，执行多步骤流程
@@ -65,6 +81,11 @@ public abstract class BaseAgent {
 
                 String stepResult = step();
                 String result = "Step " + stepNumber + ": " + stepResult;
+                // 循环检测与处理
+                if (isStuck()) {
+                    handleStuckState();
+                    result += " [检测到智能体陷入循环，已注入打破循环的提示]";
+                }
                 results.add(result);
             }
             if (currentStep >= maxSteps) {
@@ -85,7 +106,7 @@ public abstract class BaseAgent {
      * 运行智能体，执行多步骤流程，返回SseEmitter
      */
     public SseEmitter runWithSse(String userPrompt) {
-        SseEmitter emitter = new SseEmitter(300000L);
+        SseEmitter emitter = new SseEmitter(600000L);
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -111,6 +132,11 @@ public abstract class BaseAgent {
 
                     String stepResult = step();
                     String result = "Step " + stepNumber + ": " + stepResult;
+                    // 循环检测与处理
+                    if (isStuck()) {
+                        handleStuckState();
+                        result += " [检测到智能体陷入循环，已注入打破循环的提示]";
+                    }
                     emitter.send(result);
                     emitter.send(getName() + " 的思考结果: " + getThinkResult());
                 }
@@ -155,6 +181,62 @@ public abstract class BaseAgent {
      */
     public abstract String step();
 
+    /**
+     * 循环检测：判断智能体是否陷入循环。
+     * 统计与最后一条助手消息内容相同的连续助手消息数量，
+     * 达到阈值（duplicateThreshold）则判定陷入循环。
+     */
+    public boolean isStuck() {
+        if (!stuckDetection || messageList.size() < duplicateThreshold) {
+            return false;
+        }
+        // 找到最后一条助手消息
+        AssistantMessage lastAssistant = null;
+        for (int i = messageList.size() - 1; i >= 0; i--) {
+            Message msg = messageList.get(i);
+            if (msg instanceof AssistantMessage assistantMessage) {
+                lastAssistant = assistantMessage;
+                break;
+            }
+        }
+        if (lastAssistant == null || lastAssistant.getText() == null || lastAssistant.getText().isEmpty()) {
+            return false;
+        }
+        // 从后往前统计连续内容相同的助手消息数量
+        int duplicateCount = 0;
+        for (int i = messageList.size() - 2; i >= 0; i--) {
+            Message msg = messageList.get(i);
+            if (msg instanceof AssistantMessage assistantMessage) {
+                if (Objects.equals(assistantMessage.getText(), lastAssistant.getText())) {
+                    duplicateCount++;
+                } else {
+                    break;
+                }
+            }
+        }
+        return duplicateCount >= duplicateThreshold;
+    }
+
+    /**
+     * 循环处理：检测到陷入循环时，向下一步提示注入带随机噪声的提示语，
+     * 引导模型尝试新策略，打破无效的重复路径。
+     */
+    public void handleStuckState() {
+        stuckCount++;
+        String stuckComponent = addNoiseToPrompt(STUCK_PROMPT_SUFFIX);
+        setNextStepPrompt(stuckComponent + "\n" + getNextStepPrompt());
+        log.warn("智能体 {} 陷入循环。当前步骤: {}/{}, 循环处理次数: {}",
+                name, currentStep, maxSteps, stuckCount);
+    }
+
+    /**
+     * 为提示语添加随机噪声，避免模型对相同提示产生相同的重复响应
+     */
+    private String addNoiseToPrompt(String prompt) {
+        String noise = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return prompt + " [NB: noise=" + noise + "]";
+    }
+
 
     /**
      * 清理操作，可以在步骤完成后执行一些清理工作
@@ -164,6 +246,7 @@ public abstract class BaseAgent {
         messageList.clear();
         state = AgentState.IDLE;
         currentStep = 0;
+        stuckCount = 0;
         chatClient = null;
         log.info("Agent {} cleaned up", name);
     }

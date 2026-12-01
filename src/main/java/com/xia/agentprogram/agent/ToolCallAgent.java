@@ -39,6 +39,12 @@ public class ToolCallAgent extends ReActAgent{
     // 禁用Spring AI的工具调用功能
     private final ChatOptions chatOptions;
 
+    // 连续无工具调用的轮数
+    private int noToolCallCount = 0;
+
+    // 连续无工具调用达到该轮数后自动结束交互（兜底机制，防止模型忘记调用 terminate 导致空跑 maxSteps）
+    private int noToolCallFinishThreshold = 1;
+
     public ToolCallAgent(ToolCallback[] availableTools) {
         this.availableTools = availableTools;
         this.toolCallingManager = ToolCallingManager.builder().build();
@@ -80,8 +86,16 @@ public class ToolCallAgent extends ReActAgent{
             if (toolCallList.isEmpty()) {
                 log.info("{}没有调用工具", getName());
                 getMessageList().add(assistantMessage);
+                // 兜底机制：连续多轮无工具调用时，视为任务完成，自动结束交互
+                noToolCallCount++;
+                if (noToolCallCount >= noToolCallFinishThreshold) {
+                    log.info("{}连续 {} 轮没有调用工具，视为任务完成，自动结束交互", getName(), noToolCallCount);
+                    setState(AgentState.FINISHED);
+                }
                 return false;
             }
+            // 有工具调用时重置计数
+            noToolCallCount = 0;
             return true;
         } catch (Exception e) {
             log.error("{}的思考过程遇到了问题: {}", getName(), e.getMessage());
@@ -112,6 +126,15 @@ public class ToolCallAgent extends ReActAgent{
 
         log.info(results);
         return results;
+    }
+
+    /**
+     * 清理操作，重置兜底机制的计数
+     */
+    @Override
+    protected void cleanup() {
+        super.cleanup();
+        this.noToolCallCount = 0;
     }
 
 }
