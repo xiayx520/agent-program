@@ -142,6 +142,11 @@
             <artifactId>font-asian</artifactId>
             <version>9.1.0</version>
         </dependency>
+        <!-- Spring Boot 邮件支持 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!--hutool工具类-->
         <dependency>
             <groupId>cn.hutool</groupId>

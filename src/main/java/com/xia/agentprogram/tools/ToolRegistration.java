@@ -1,9 +1,11 @@
 package com.xia.agentprogram.tools;
 
+import jakarta.annotation.Resource;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +22,12 @@ public class ToolRegistration {
     @Value("${search-api.api-key}")
     private String searchApiKey;
 
+    @Resource
+    private JavaMailSender javaMailSender;
+
+    @Value("${spring.mail.username}")
+    private String mailUsername;
+
     @Bean
     public ToolCallback[] allTools() {
         FileOperationTool fileOperationTool = new FileOperationTool();
@@ -30,6 +38,7 @@ public class ToolRegistration {
         PDFGenerationTool pdfGenerationTool = new PDFGenerationTool();
         TerminateTool terminateTool = new TerminateTool();
         TimeTool timeTool = new TimeTool();
+        EmailTool emailTool = new EmailTool(javaMailSender, mailUsername);
 
         return ToolCallbacks.from(
                 fileOperationTool,
@@ -39,7 +48,8 @@ public class ToolRegistration {
                 terminalOperationTool,
                 pdfGenerationTool,
                 terminateTool,
-                timeTool
+                timeTool,
+                emailTool
         );
     }
 }
