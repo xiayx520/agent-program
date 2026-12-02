@@ -34,6 +34,8 @@ public abstract class BaseAgent {
     private String thinkResult;
     // 智能体状态
     private AgentState state = AgentState.IDLE;
+    // 是否收到停止指令（停止后不再继续执行后续步骤）
+    private volatile boolean cancelled = false;
     // 最大步骤数
     private int maxSteps = 20;
     // 当前步骤数
@@ -61,6 +63,7 @@ public abstract class BaseAgent {
      * 运行智能体，执行多步骤流程
      */
     public String run(String userPrompt) {
+        cancelled = false;
         try {
             log.info("Starting agent {}", name);
             if (this.state != AgentState.IDLE) {
@@ -106,6 +109,7 @@ public abstract class BaseAgent {
      * 运行智能体，执行多步骤流程，返回SseEmitter
      */
     public SseEmitter runWithSse(String userPrompt) {
+        cancelled = false;
         SseEmitter emitter = new SseEmitter(600000L);
 
         CompletableFuture.runAsync(() -> {
@@ -125,12 +129,16 @@ public abstract class BaseAgent {
                 state = AgentState.RUNNING;
                 messageList.add(new UserMessage(userPrompt));
 
-                for (int i = 0; i < maxSteps && state != AgentState.FINISHED; i++){
+                for (int i = 0; i < maxSteps && state != AgentState.FINISHED && !cancelled; i++){
                     int stepNumber = i + 1;
                     currentStep = stepNumber;
                     log.info("Executing step {}/{}", stepNumber, maxSteps);
 
                     String stepResult = step();
+                    // 步骤执行期间可能收到停止指令，收到后不再继续输出
+                    if (cancelled) {
+                        break;
+                    }
                     String result = "Step " + stepNumber + ": " + stepResult;
                     // 循环检测与处理
                     if (isStuck()) {
@@ -140,7 +148,9 @@ public abstract class BaseAgent {
                     emitter.send(result);
                     emitter.send(getName() + " 的思考结果: " + getThinkResult());
                 }
-                if (currentStep >= maxSteps) {
+                if (cancelled) {
+                    log.info("Agent {} 已被手动停止", name);
+                } else if (currentStep >= maxSteps) {
                     state = AgentState.FINISHED;
                     emitter.send("Terminated: Reached max steps (" + maxSteps + ")");
                 }
@@ -173,6 +183,14 @@ public abstract class BaseAgent {
         });
 
         return emitter;
+    }
+
+    /**
+     * 手动停止智能体：当前步骤执行完后不再继续，并关闭 SSE 输出。
+     */
+    public void cancel() {
+        cancelled = true;
+        log.info("Agent {} 收到停止指令", name);
     }
 
 

@@ -3,6 +3,7 @@ package com.xia.agentprogram.controller;
 import com.xia.agentprogram.agent.CodeManus;
 import com.xia.agentprogram.app.LoveApp;
 import com.xia.agentprogram.result.Result;
+import com.xia.agentprogram.stream.SseStreamManager;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -10,12 +11,17 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
 
 import java.io.IOException;
+import java.util.UUID;
 
 @RestController
 @Slf4j
@@ -33,6 +39,9 @@ public class AIController {
     @Resource
     private ChatModel ollamaChatModel;
 
+    @Resource
+    private SseStreamManager sseStreamManager;
+
 
     /**
      * 同步调用
@@ -49,23 +58,31 @@ public class AIController {
      * 流式调用
      */
     @GetMapping(value = "/love_app/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> doChatWithLoveAppStream(String message, String chatId) {
+    public Flux<String> doChatWithLoveAppStream(String message, String chatId, String streamId) {
         if (message == null || chatId == null || message.isEmpty() || chatId.isEmpty())
             return Flux.just("message or chatId is empty");
-        log.info("doChatWithLoveAppStream message:{}, chatId:{}", message, chatId);
-        return loveApp.useChatByStream(message, chatId);
+        log.info("doChatWithLoveAppStream message:{}, chatId:{}, streamId:{}", message, chatId, streamId);
+        String sid = resolveStreamId(streamId);
+        Sinks.One<String> cancelSink = sseStreamManager.registerFlux(sid);
+        return loveApp.useChatByStream(message, chatId)
+                .takeUntilOther(cancelSink.asMono())
+                .doFinally(signal -> sseStreamManager.unregister(sid));
     }
 
 
-    @GetMapping(value = "/love_app/chat/sse")
-    public Flux<ServerSentEvent<String>> doChatWithLoveAppSSE(String message, String chatId) {
+    @GetMapping(value = "/love_app/chat/sse", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> doChatWithLoveAppSSE(String message, String chatId, String streamId) {
         if (message == null || chatId == null || message.isEmpty() || chatId.isEmpty())
             return Flux.just(ServerSentEvent.<String>builder()
                     .event("error")
                     .data("message or chatId is empty")
                     .build());
-        log.info("doChatWithLoveAppSSE message:{}, chatId:{}", message, chatId);
+        log.info("doChatWithLoveAppSSE message:{}, chatId:{}, streamId:{}", message, chatId, streamId);
+        String sid = resolveStreamId(streamId);
+        Sinks.One<String> cancelSink = sseStreamManager.registerFlux(sid);
         return loveApp.useChatByStream(message, chatId)
+                .takeUntilOther(cancelSink.asMono())
+                .doFinally(signal -> sseStreamManager.unregister(sid))
                 .map(chunk -> ServerSentEvent.<String>builder()
                         .data(chunk)
                         .build());
@@ -73,7 +90,7 @@ public class AIController {
 
 
     @GetMapping("/love_app/chat/emitter")
-    public SseEmitter doChatWithLoveAppSseEmitter(String message, String chatId) {
+    public SseEmitter doChatWithLoveAppSseEmitter(String message, String chatId, String streamId) {
         if (message == null || chatId == null || message.isEmpty() || chatId.isEmpty()){
             SseEmitter emitter = new SseEmitter(180000L);
             try {
@@ -83,9 +100,10 @@ public class AIController {
             }
             return emitter;
         }
-        log.info("doChatWithLoveAppSseEmitter message:{}, chatId:{}", message, chatId);
+        log.info("doChatWithLoveAppSseEmitter message:{}, chatId:{}, streamId:{}", message, chatId, streamId);
+        String sid = resolveStreamId(streamId);
         SseEmitter emitter = new SseEmitter(180000L);
-        loveApp.useChatByStream(message, chatId)
+        Disposable disposable = loveApp.useChatByStream(message, chatId)
                 .subscribe(
                         chunk -> {
                             try {
@@ -97,23 +115,46 @@ public class AIController {
                         emitter::completeWithError,
                         emitter::complete
                 );
+        sseStreamManager.registerEmitter(sid, emitter, disposable::dispose);
+        emitter.onCompletion(() -> sseStreamManager.unregister(sid));
+        emitter.onTimeout(() -> sseStreamManager.unregister(sid));
+        emitter.onError(e -> sseStreamManager.unregister(sid));
         return emitter;
     }
 
     @GetMapping("/chat/manus")
-    public SseEmitter doChatWithManus(String message) {
-        SseEmitter emitter = new SseEmitter(180000L);
+    public SseEmitter doChatWithManus(String message, String streamId) {
+        SseEmitter emptyEmitter = new SseEmitter(360000L);
         if (message == null || message.isEmpty()) {
             try {
-                emitter.send("message or chatId is empty");
+                emptyEmitter.send("message or chatId is empty");
             } catch (IOException e) {
-                emitter.completeWithError(e);
+                emptyEmitter.completeWithError(e);
             }
-            return emitter;
+            return emptyEmitter;
         }
-        log.info("doChatWithManus message:{}", message);
+        log.info("doChatWithManus message:{}, streamId:{}", message, streamId);
+        String sid = resolveStreamId(streamId);
         CodeManus manus = new CodeManus(allTools, ollamaChatModel, dashScopeChatModel);
-        return manus.runWithSse(message);
+        SseEmitter emitter = manus.runWithSse(message);
+        sseStreamManager.registerEmitter(sid, emitter, manus::cancel);
+        emitter.onCompletion(() -> sseStreamManager.unregister(sid));
+        emitter.onTimeout(() -> sseStreamManager.unregister(sid));
+        emitter.onError(e -> sseStreamManager.unregister(sid));
+        return emitter;
+    }
+
+    /**
+     * 手动停止 AI 回复：中断对应 streamId 的流式输出。
+     */
+    @PostMapping("/chat/stop")
+    public Result<Boolean> stopChat(@RequestParam String streamId) {
+        log.info("收到停止请求, streamId={}", streamId);
+        return Result.success(sseStreamManager.cancel(streamId));
+    }
+
+    private String resolveStreamId(String streamId) {
+        return (streamId == null || streamId.isBlank()) ? UUID.randomUUID().toString() : streamId;
     }
 
 }

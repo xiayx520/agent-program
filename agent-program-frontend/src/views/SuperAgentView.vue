@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import ChatRoom from '@/components/ChatRoom.vue'
 
-const buildUrl = (message: string) => {
-  return `/api/ai/chat/manus?message=${encodeURIComponent(message)}`
+const buildUrl = (message: string, streamId: string) => {
+  return `/api/ai/chat/manus?message=${encodeURIComponent(message)}&streamId=${encodeURIComponent(streamId)}`
 }
 </script>
 

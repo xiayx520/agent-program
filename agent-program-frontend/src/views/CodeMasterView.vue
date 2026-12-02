@@ -9,8 +9,8 @@ onMounted(() => {
   chatId.value = generateChatId()
 })
 
-const buildUrl = (message: string) => {
-  return `/api/ai/love_app/chat/emitter?message=${encodeURIComponent(message)}&chatId=${chatId.value}`
+const buildUrl = (message: string, streamId: string) => {
+  return `/api/ai/love_app/chat/emitter?message=${encodeURIComponent(message)}&chatId=${chatId.value}&streamId=${encodeURIComponent(streamId)}`
 }
 </script>
 

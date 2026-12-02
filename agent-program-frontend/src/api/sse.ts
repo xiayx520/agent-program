@@ -21,12 +21,18 @@ export interface SSEOptions {
   onError?: (error: Error) => void
   /** 连接正常结束回调 */
   onComplete?: () => void
+  /** 通知后端停止生成的接口地址，传入后 stop() 会先请求该接口 */
+  stopUrl?: string
+  /** 主动停止后的回调 */
+  onStop?: () => void
   /** 整体超时时间，默认 180000ms */
   timeout?: number
 }
 
 export interface SSEController {
   close: () => void
+  /** 停止生成：通知后端中断流并关闭前端连接 */
+  stop: () => void
 }
 
 /**
@@ -37,7 +43,7 @@ export interface SSEController {
  * （代码块中的空格、缩进等）丢失，因此这里保留 `data:` 后的原始字符。
  */
 export function createSSE(options: SSEOptions): SSEController {
-  const { url, onMessage, onError, onComplete, timeout = 180000 } = options
+  const { url, onMessage, onError, onComplete, stopUrl, onStop, timeout = 180000 } = options
   const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`
   const abortController = new AbortController()
 
@@ -62,6 +68,19 @@ export function createSSE(options: SSEOptions): SSEController {
     finished = true
     close()
     callback?.()
+  }
+
+  // 主动停止：先请求后端中断上游输出，再关闭本端连接（避免误触发错误回调）
+  const stop = () => {
+    if (finished) return
+    if (stopUrl) {
+      const fullStopUrl = stopUrl.startsWith('http') ? stopUrl : `${API_BASE_URL}${stopUrl}`
+      void fetch(fullStopUrl, {
+        method: 'POST',
+        headers: { Accept: 'application/json' }
+      }).catch(() => {})
+    }
+    finish(onStop)
   }
 
   const startTimer = () => {
@@ -131,5 +150,5 @@ export function createSSE(options: SSEOptions): SSEController {
   startTimer()
   void consume()
 
-  return { close }
+  return { close, stop }
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onUnmounted } from 'vue'
-import { createSSE } from '@/api/sse'
+import { createSSE, type SSEController } from '@/api/sse'
 import { renderMarkdown } from '@/utils/markdown'
+import { generateChatId } from '@/utils/uuid'
 import AiAvatar from '@/components/AiAvatar.vue'
 
 const checkIconSvg =
@@ -15,7 +16,7 @@ interface ChatMessage {
 
 interface Props {
   title: string
-  buildUrl: (message: string) => string
+  buildUrl: (message: string, streamId: string) => string
   /** 每收到一个 SSE 块后追加的分隔符，例如 AI 超级智能体可设置为 '\n' 实现逐段换行 */
   chunkSeparator?: string
   /** SSE 整体超时时间，单位毫秒，默认 180000（3 分钟） */
@@ -28,13 +29,14 @@ const input = ref('')
 const messages = ref<ChatMessage[]>([])
 const loading = ref(false)
 const error = ref('')
+const stoppedTip = ref(false)
 const currentAiContent = ref('')
 const aiTimestamp = ref<number | null>(null)
 const messagesRef = ref<HTMLElement | null>(null)
 const copiedId = ref<string | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 
-let sseController: { close: () => void } | null = null
+let sseController: SSEController | null = null
 
 const canSend = computed(() => input.value.trim().length > 0 && !loading.value)
 
@@ -132,6 +134,8 @@ const sendMessage = () => {
   sseController = null
 
   error.value = ''
+  stoppedTip.value = false
+  const streamId = generateChatId()
   messages.value.push({ role: 'user', content: text, timestamp: Date.now() })
   input.value = ''
   nextTick(autoResize)
@@ -140,10 +144,11 @@ const sendMessage = () => {
   aiTimestamp.value = null
   scrollToBottom()
 
-  const url = props.buildUrl(text)
+  const url = props.buildUrl(text, streamId)
 
   sseController = createSSE({
     url,
+    stopUrl: `/api/ai/chat/stop?streamId=${encodeURIComponent(streamId)}`,
     timeout: props.timeout,
     onMessage: (data) => {
       if (aiTimestamp.value === null) {
@@ -173,23 +178,36 @@ const sendMessage = () => {
         }
       }
       scrollToBottom()
+    },
+    onStop: () => {
+      loading.value = false
+      finishAiMessage()
+      stoppedTip.value = true
+      scrollToBottom()
     }
   })
 }
 
+const stopMessage = () => {
+  if (!loading.value) return
+  sseController?.stop()
+  sseController = null
+}
+
 const clearChat = () => {
-  sseController?.close()
+  sseController?.stop()
   sseController = null
   messages.value = []
   currentAiContent.value = ''
   aiTimestamp.value = null
   input.value = ''
   error.value = ''
+  stoppedTip.value = false
   nextTick(autoResize)
 }
 
 onUnmounted(() => {
-  sseController?.close()
+  sseController?.stop()
 })
 </script>
 
@@ -276,6 +294,7 @@ onUnmounted(() => {
     </main>
 
     <div v-if="error" class="error-tip">{{ error }}</div>
+    <div v-else-if="stoppedTip" class="stop-tip">已停止生成</div>
 
     <footer class="input-area">
       <textarea
@@ -287,9 +306,8 @@ onUnmounted(() => {
         @input="autoResize"
         @keydown.enter="handleEnter"
       />
-      <button :disabled="!canSend" @click="sendMessage">
-        {{ loading ? '发送中' : '发送' }}
-      </button>
+      <button v-if="loading" class="stop-btn" @click="stopMessage">停止生成</button>
+      <button v-else :disabled="!canSend" @click="sendMessage">发送</button>
     </footer>
   </div>
 </template>
@@ -794,6 +812,13 @@ onUnmounted(() => {
   -webkit-backdrop-filter: blur(8px);
 }
 
+.stop-tip {
+  padding: 8px 24px;
+  color: var(--tech-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
 .input-area {
   display: flex;
   align-items: flex-end;
@@ -861,6 +886,18 @@ onUnmounted(() => {
   transform: translateY(-2px);
   box-shadow: 0 8px 30px rgba(0, 240, 255, 0.35);
   filter: brightness(1.08);
+}
+
+.input-area button.stop-btn {
+  color: var(--tech-danger);
+  background: var(--tech-danger-soft);
+  border: 1px solid rgba(255, 77, 109, 0.45);
+  box-shadow: none;
+}
+
+.input-area button.stop-btn:hover {
+  box-shadow: 0 0 18px rgba(255, 77, 109, 0.25);
+  filter: brightness(1.1);
 }
 
 .input-area button:disabled {
