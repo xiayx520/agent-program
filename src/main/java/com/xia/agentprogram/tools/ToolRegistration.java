@@ -29,6 +29,7 @@ public class ToolRegistration {
         TerminalOperationTool terminalOperationTool = new TerminalOperationTool();
         PDFGenerationTool pdfGenerationTool = new PDFGenerationTool();
         TerminateTool terminateTool = new TerminateTool();
+        TimeTool timeTool = new TimeTool();
 
         return ToolCallbacks.from(
                 fileOperationTool,
@@ -37,7 +38,8 @@ public class ToolRegistration {
                 resourceDownloadTool,
                 terminalOperationTool,
                 pdfGenerationTool,
-                terminateTool
+                terminateTool,
+                timeTool
         );
     }
 }
