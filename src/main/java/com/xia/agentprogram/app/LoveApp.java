@@ -1,5 +1,6 @@
 package com.xia.agentprogram.app;
 
+import com.xia.agentprogram.advisor.BannedWordsAdvisor;
 import com.xia.agentprogram.advisor.MyLoggerAdvisor;
 import com.xia.agentprogram.rag.LoveAppRagCustomAdvisorFactory;
 import com.xia.agentprogram.rag.QueryRewriter;
@@ -56,6 +57,8 @@ public class LoveApp {
 //                        new SimpleLoggerAdvisor(),
                         // 重读 Advisor
 //                        new ReReadingAdvisor(),
+                        // 违禁词校验 Advisor
+                        new BannedWordsAdvisor(),
                         // 自定义的日志 Advisor
                         new MyLoggerAdvisor())
                 .build();
