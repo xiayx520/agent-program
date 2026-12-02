@@ -142,6 +142,22 @@
             <artifactId>font-asian</artifactId>
             <version>9.1.0</version>
         </dependency>
+        <!-- Apache POI：解析 Word 和 Excel 文件 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi</artifactId>
+            <version>5.4.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.4.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-scratchpad</artifactId>
+            <version>5.4.1</version>
+        </dependency>
         <!-- Spring Boot 邮件支持 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

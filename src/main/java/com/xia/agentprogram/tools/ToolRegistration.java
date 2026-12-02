@@ -39,6 +39,7 @@ public class ToolRegistration {
         TerminateTool terminateTool = new TerminateTool();
         TimeTool timeTool = new TimeTool();
         EmailTool emailTool = new EmailTool(javaMailSender, mailUsername);
+        FileParseTool fileParseTool = new FileParseTool();
 
         return ToolCallbacks.from(
                 fileOperationTool,
@@ -49,7 +50,8 @@ public class ToolRegistration {
                 pdfGenerationTool,
                 terminateTool,
                 timeTool,
-                emailTool
+                emailTool,
+                fileParseTool
         );
     }
 }
