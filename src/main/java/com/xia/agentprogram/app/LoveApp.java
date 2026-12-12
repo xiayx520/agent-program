@@ -2,6 +2,7 @@ package com.xia.agentprogram.app;
 
 import com.xia.agentprogram.advisor.BannedWordsAdvisor;
 import com.xia.agentprogram.advisor.MyLoggerAdvisor;
+import com.xia.agentprogram.chatMemory.MysqlChatMemory;
 import com.xia.agentprogram.rag.LoveAppRagCustomAdvisorFactory;
 import com.xia.agentprogram.rag.QueryRewriter;
 import jakarta.annotation.Resource;
@@ -11,7 +12,6 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -40,15 +40,23 @@ public class LoveApp {
             "代码开发、调试排错、架构设计和部署优化中的难题。请告诉我你遇到的具体问题。";
 
     // 暂时使用 ollamaChatModel
-    public LoveApp(ChatModel dashScopeChatModel, ChatModel ollamaChatModel) {
+    public LoveApp(ChatModel dashScopeChatModel, ChatModel ollamaChatModel, MysqlChatMemory mysqlChatMemory) {
         // 内存存储聊天记忆
-        ChatMemory chatMemory = MessageWindowChatMemory.builder()
-                .chatMemoryRepository(new InMemoryChatMemoryRepository())
-                .maxMessages(10)
-                .build();
+//        ChatMemory chatMemory = MessageWindowChatMemory.builder()
+//                .chatMemoryRepository(new InMemoryChatMemoryRepository())
+//                .maxMessages(10)
+//                .build();
         // 文件存储聊天记忆
 //        String fileDir = System.getProperty("user.dir") + "/chat-memory";
 //        ChatMemory chatMemory = new FileBasedChatMemory(fileDir);
+
+        // Mysql存储聊天记忆
+        ChatMemory chatMemory = MessageWindowChatMemory.builder()
+                .chatMemoryRepository(mysqlChatMemory)
+                .maxMessages(10)
+                .build();
+
+
 
         this.chatClient = ChatClient.builder(ollamaChatModel)
                 .defaultSystem(SYSTEM_PROMPT)
