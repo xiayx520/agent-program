@@ -121,7 +121,7 @@
         <dependency>
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
-            <version>1.19.1</version>
+            <version>1.23.2</version>
         </dependency>
         <!-- Selenium 无头浏览器：用于抓取 JS 渲染的页面（SPA），等待页面加载完成后提取内容 -->
         <dependency>
