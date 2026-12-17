@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * 智能体基类，定义基本信息和多步骤执行流程
@@ -109,8 +110,22 @@ public abstract class BaseAgent {
      * 运行智能体，执行多步骤流程，返回SseEmitter
      */
     public SseEmitter runWithSse(String userPrompt) {
+        return runWithSse(userPrompt, null, null);
+    }
+
+    /**
+     * 运行智能体，执行多步骤流程，返回SseEmitter
+     *
+     * @param initializer 异步任务启动前执行的初始化回调，用于注册 SSE 流和回调
+     * @param onFinish    异步任务结束时的兜底清理回调
+     */
+    public SseEmitter runWithSse(String userPrompt, Consumer<SseEmitter> initializer, Runnable onFinish) {
         cancelled = false;
         SseEmitter emitter = new SseEmitter(600000L);
+
+        if (initializer != null) {
+            initializer.accept(emitter);
+        }
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -165,6 +180,9 @@ public abstract class BaseAgent {
                 }
             }finally {
                 cleanup();
+                if (onFinish != null) {
+                    onFinish.run();
+                }
             }
         });
 
